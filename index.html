@@ -1,1 +1,2108 @@
-{{base64_content}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sky Warriors - 战斗机空战</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0a0a1a;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  #gameContainer {
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, #1a1a3e 0%, #0a0a1a 50%, #050510 100%);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ===== MENU OVERLAY ===== */
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 10;
+    transition: opacity 0.4s ease;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .title {
+    font-size: clamp(36px, 10vw, 64px);
+    font-weight: 900;
+    background: linear-gradient(180deg, #fff 0%, #8ecaff 50%, #3a8fff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 4px;
+    text-shadow: 0 0 40px rgba(58, 143, 255, 0.5);
+    margin-bottom: 4px;
+    animation: titleGlow 3s ease-in-out infinite;
+  }
+  .subtitle {
+    font-size: clamp(14px, 4vw, 18px);
+    color: #8ecaff;
+    letter-spacing: 8px;
+    margin-bottom: 30px;
+    opacity: 0.8;
+  }
+
+  @keyframes titleGlow {
+    0%, 100% { filter: drop-shadow(0 0 20px rgba(58, 143, 255, 0.5)); }
+    50% { filter: drop-shadow(0 0 40px rgba(58, 143, 255, 0.9)); }
+  }
+
+  .section-title {
+    font-size: clamp(14px, 3.5vw, 16px);
+    color: #8ecaff;
+    letter-spacing: 3px;
+    margin-bottom: 12px;
+    opacity: 0.7;
+    text-transform: uppercase;
+  }
+
+  /* ===== JET SELECTOR ===== */
+  .jet-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 0 16px;
+    margin-bottom: 30px;
+    max-width: 400px;
+    max-height: 55vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3a8fff rgba(0,0,0,0.2);
+  }
+  .jet-grid::-webkit-scrollbar { width: 4px; }
+  .jet-grid::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius: 2px; }
+  .jet-grid::-webkit-scrollbar-thumb { background: #3a8fff; border-radius: 2px; }
+  .jet-grid::-webkit-scrollbar-thumb:hover { background: #6ab0ff; }
+  .jet-card {
+    aspect-ratio: 1;
+    background: linear-gradient(145deg, rgba(30, 40, 80, 0.6), rgba(20, 25, 50, 0.8));
+    border: 2px solid rgba(100, 140, 200, 0.3);
+    border-radius: 12px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 6px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    backdrop-filter: blur(10px);
+  }
+  .jet-card.active {
+    border-color: #3a8fff;
+    box-shadow: 0 0 20px rgba(58, 143, 255, 0.6), inset 0 0 20px rgba(58, 143, 255, 0.1);
+    transform: scale(1.05);
+  }
+  .jet-card .jet-icon {
+    width: 50px; height: 50px;
+    margin-bottom: 4px;
+    transition: transform 0.3s ease;
+  }
+  .jet-card:hover .jet-icon, .jet-card.active .jet-icon {
+    transform: scale(1.1);
+  }
+  .jet-card .jet-name {
+    font-size: 9px;
+    color: #cfd8ea;
+    text-align: center;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    line-height: 1.2;
+    max-width: 100%;
+    word-break: break-all;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .jet-card .jet-country {
+    font-size: 8px;
+    color: #7a8ba8;
+    margin-top: 2px;
+  }
+  .jet-card .jet-stats {
+    position: absolute;
+    bottom: 4px; left: 4px; right: 4px;
+    display: flex; gap: 3px;
+  }
+  .stat-bar {
+    flex: 1; height: 3px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px; overflow: hidden;
+  }
+  .stat-fill {
+    height: 100%; border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+  .stat-fill.speed { background: linear-gradient(90deg, #3a8fff, #6ab0ff); }
+  .stat-fill.fire { background: linear-gradient(90deg, #ff6b3a, #ffa06b); }
+  .stat-fill.hp { background: linear-gradient(90deg, #3aff8e, #6affb0); }
+
+  /* ===== PLAY BUTTON ===== */
+  .play-btn {
+    position: relative;
+    width: 200px; height: 60px;
+    background: linear-gradient(135deg, #3a8fff 0%, #1a5fd4 100%);
+    border: none;
+    border-radius: 30px;
+    color: white;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    cursor: pointer;
+    overflow: hidden;
+    box-shadow: 0 8px 30px rgba(58, 143, 255, 0.4);
+    transition: all 0.2s ease;
+  }
+  .play-btn:active { transform: scale(0.96); }
+  .play-btn::before {
+    content: '';
+    position: absolute; inset: -2px;
+    background: linear-gradient(135deg, #6ab0ff, #3a8fff, #1a5fd4, #3a8fff);
+    background-size: 300% 300%;
+    border-radius: 32px; z-index: -1;
+    animation: borderGlow 3s ease infinite;
+  }
+  @keyframes borderGlow {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .play-btn .icon { margin-right: 8px; }
+
+  /* ===== HUD ===== */
+  #hud {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hud-top {
+    position: absolute; top: 0; left: 0; right: 0;
+    padding: 12px 16px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  .hud-stat {
+    background: linear-gradient(145deg, rgba(20,30,60,0.7), rgba(10,15,35,0.9));
+    border: 1px solid rgba(100,140,200,0.3);
+    border-radius: 12px;
+    padding: 8px 14px;
+    color: white;
+    backdrop-filter: blur(10px);
+  }
+  .hud-label {
+    font-size: 10px;
+    color: #8ecaff;
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  .hud-value {
+    font-size: 20px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .hp-bar {
+    width: 120px; height: 8px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 4px; overflow: hidden;
+    margin-top: 4px;
+  }
+  .hp-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #3aff8e, #6affb0);
+    border-radius: 4px;
+    transition: width 0.3s ease;
+  }
+  .hp-fill.low { background: linear-gradient(90deg, #ff3a3a, #ff6b6b); }
+
+  .wave-indicator {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff;
+    font-size: 48px;
+    font-weight: 900;
+    text-shadow: 0 0 30px rgba(58,143,255,0.8);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+  .wave-indicator.show {
+    opacity: 1;
+    animation: waveShow 2s ease-out forwards;
+  }
+  @keyframes waveShow {
+    0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+    30% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+    70% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  }
+
+  /* ===== GAME OVER ===== */
+  .game-over-box {
+    background: linear-gradient(145deg, rgba(30,40,80,0.9), rgba(15,20,45,0.95));
+    border: 2px solid rgba(255,100,100,0.4);
+    border-radius: 20px;
+    padding: 30px 40px;
+    text-align: center;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    max-width: 320px;
+  }
+  .game-over-title {
+    font-size: 36px;
+    font-weight: 900;
+    color: #ff6b6b;
+    margin-bottom: 8px;
+    letter-spacing: 4px;
+  }
+  .game-over-stats {
+    color: #cfd8ea;
+    margin-bottom: 24px;
+  }
+  .game-over-stats div {
+    margin: 8px 0;
+    font-size: 16px;
+  }
+  .game-over-stats .big {
+    font-size: 32px;
+    font-weight: 800;
+    color: #ffd96b;
+  }
+  .restart-btn {
+    background: linear-gradient(135deg, #3a8fff, #1a5fd4);
+    color: white; border: none;
+    padding: 14px 40px;
+    border-radius: 30px;
+    font-size: 16px; font-weight: 700;
+    letter-spacing: 3px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(58,143,255,0.4);
+    transition: all 0.2s ease;
+  }
+  .restart-btn:active { transform: scale(0.96); }
+
+  /* ===== PAUSE BUTTON ===== */
+  .pause-btn {
+    position: absolute;
+    top: 12px; right: 12px;
+    width: 40px; height: 40px;
+    background: rgba(20,30,60,0.7);
+    border: 1px solid rgba(100,140,200,0.3);
+    border-radius: 50%;
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    z-index: 6;
+    font-size: 16px;
+  }
+
+  /* ===== CONTROL HINT ===== */
+  .control-hint {
+    position: absolute;
+    bottom: 30px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.4);
+    font-size: 13px;
+    letter-spacing: 2px;
+    pointer-events: none;
+    animation: hintFade 4s ease-in-out forwards;
+  }
+  @keyframes hintFade {
+    0%, 70% { opacity: 0.6; }
+    100% { opacity: 0; }
+  }
+
+  /* Stars background animation */
+  .stars {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(1px 1px at 20px 30px, rgba(255,255,255,0.8), transparent),
+      radial-gradient(1px 1px at 40px 70px, rgba(255,255,255,0.5), transparent),
+      radial-gradient(1.5px 1.5px at 90px 40px, rgba(255,255,255,0.6), transparent),
+      radial-gradient(1px 1px at 130px 80px, rgba(255,255,255,0.4), transparent),
+      radial-gradient(1px 1px at 160px 120px, rgba(255,255,255,0.7), transparent),
+      radial-gradient(2px 2px at 200px 50px, rgba(255,255,255,0.5), transparent);
+    background-size: 220px 160px;
+    animation: starScroll 30s linear infinite;
+    opacity: 0.6;
+  }
+  @keyframes starScroll {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(-160px); }
+  }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="game"></canvas>
+
+  <!-- MENU -->
+  <div id="menu" class="overlay">
+    <div class="stars"></div>
+    <div class="title">SKY WARRIORS</div>
+    <div class="subtitle">空中勇士</div>
+
+    <div class="section-title">选择你的战斗机</div>
+    <div class="jet-grid" id="jetGrid"></div>
+
+    <button class="play-btn" id="playBtn">
+      <span class="icon">▶</span> 开始战斗
+    </button>
+  </div>
+
+  <!-- GAME HUD -->
+  <div id="hud" class="hidden" style="display:none;">
+    <div class="hud-top">
+      <div class="hud-stat">
+        <div class="hud-label">SCORE</div>
+        <div class="hud-value" id="scoreVal">0</div>
+      </div>
+      <div class="hud-stat">
+        <div class="hud-label">WAVE</div>
+        <div class="hud-value" id="waveVal">1</div>
+      </div>
+      <div class="hud-stat">
+        <div class="hud-label">HP</div>
+        <div class="hp-bar"><div class="hp-fill" id="hpFill" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div class="pause-btn" id="pauseBtn">❚❚</div>
+    <div class="wave-indicator" id="waveIndicator"></div>
+    <div class="control-hint">拖动控制战机 · 自动开火</div>
+  </div>
+
+  <!-- PAUSE MENU -->
+  <div id="pauseMenu" class="overlay hidden" style="display:none;">
+    <div class="stars"></div>
+    <div class="game-over-box">
+      <div class="game-over-title" style="color:#8ecaff;">暂停</div>
+      <div class="game-over-stats">
+        <div>当前得分</div>
+        <div class="big" id="pauseScore">0</div>
+      </div>
+      <button class="restart-btn" id="resumeBtn">继续战斗</button>
+      <div style="height:12px"></div>
+      <button class="restart-btn" id="quitBtn" style="background:linear-gradient(135deg,#666,#444);">返回菜单</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="gameOver" class="overlay hidden" style="display:none;">
+    <div class="stars"></div>
+    <div class="game-over-box">
+      <div class="game-over-title">战败</div>
+      <div class="game-over-stats">
+        <div>最终得分</div>
+        <div class="big" id="finalScore">0</div>
+        <div style="margin-top:12px">到达波次: <span id="finalWave">1</span></div>
+        <div>击毁敌机: <span id="finalKills">0</span></div>
+      </div>
+      <button class="restart-btn" id="retryBtn">再战一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== JET DATA =====
+const JETS = [
+  // ===== 早期/第二代战机 =====
+  {
+    id: 'j6', name: '歼-6', country: '中国',
+    speed: 4, fireRate: 3, hp: 80,
+    color: '#7a7a5a', accent: '#c8c090',
+    shape: 'j6'
+  },
+  {
+    id: 'j7', name: '歼-7', country: '中国',
+    speed: 5, fireRate: 4, hp: 85,
+    color: '#6a7a6a', accent: '#b0c8a8',
+    shape: 'j7'
+  },
+  {
+    id: 'j8', name: '歼-8', country: '中国',
+    speed: 6, fireRate: 5, hp: 95,
+    color: '#5a6a7a', accent: '#a8c0d4',
+    shape: 'j8'
+  },
+  // ===== 第三代/第四代战机 =====
+  {
+    id: 'j10', name: '歼-10', country: '中国',
+    speed: 7, fireRate: 7, hp: 95,
+    color: '#4a6a5a', accent: '#9ac8b0',
+    shape: 'j10'
+  },
+  {
+    id: 'j15', name: '歼-15', country: '中国',
+    speed: 8, fireRate: 7, hp: 110,
+    color: '#5a5a6a', accent: '#b8b8d4',
+    shape: 'j15'
+  },
+  {
+    id: 'j16', name: '歼-16', country: '中国',
+    speed: 8, fireRate: 8, hp: 105,
+    color: '#4a5a6a', accent: '#8eb0c8',
+    shape: 'j16'
+  },
+  // ===== 世界先进战机 =====
+  {
+    id: 'f22', name: 'F-22 Raptor', country: '美国',
+    speed: 8, fireRate: 6, hp: 100,
+    color: '#5a7fa8', accent: '#8ecaff',
+    shape: 'f22'
+  },
+  {
+    id: 'su57', name: 'Su-57', country: '俄罗斯',
+    speed: 7, fireRate: 7, hp: 110,
+    color: '#7a7a6a', accent: '#d4c89a',
+    shape: 'su57'
+  },
+  {
+    id: 'j20', name: 'J-20 威龙', country: '中国',
+    speed: 9, fireRate: 8, hp: 95,
+    color: '#4a5a7a', accent: '#c8daea',
+    shape: 'j20'
+  },
+  {
+    id: 'typhoon', name: '台风', country: '英国',
+    speed: 8, fireRate: 9, hp: 90,
+    color: '#6a7a5a', accent: '#b8d4a0',
+    shape: 'typhoon'
+  },
+  {
+    id: 'rafale', name: '阵风', country: '法国',
+    speed: 7, fireRate: 8, hp: 100,
+    color: '#5a6a8a', accent: '#a0b8d4',
+    shape: 'rafale'
+  },
+  {
+    id: 'f35', name: 'F-35 Lightning', country: '美国',
+    speed: 9, fireRate: 7, hp: 105,
+    color: '#3a4a6a', accent: '#6a8aba',
+    shape: 'f35'
+  },
+  // ===== 日本战机 =====
+  {
+    id: 'f2', name: 'F-2 猛禽', country: '日本',
+    speed: 8, fireRate: 8, hp: 100,
+    color: '#5a7a8a', accent: '#9ac0d4',
+    shape: 'f2'
+  },
+  {
+    id: 'x2', name: 'X-2 心神', country: '日本',
+    speed: 9, fireRate: 9, hp: 95,
+    color: '#4a5a6a', accent: '#8aa0b8',
+    shape: 'x2'
+  },
+  // ===== 中国最新战机 =====
+  {
+    id: 'j35', name: '歼-35', country: '中国',
+    speed: 10, fireRate: 9, hp: 100,
+    color: '#3a4a5a', accent: '#6a8aaa',
+    shape: 'j35'
+  },
+  {
+    id: 'j36', name: '歼-36', country: '中国',
+    speed: 10, fireRate: 10, hp: 110,
+    color: '#2a3a4a', accent: '#5a7a9a',
+    shape: 'j36'
+  },
+  {
+    id: 'j50', name: '歼-50', country: '中国',
+    speed: 11, fireRate: 10, hp: 120,
+    color: '#1a2a3a', accent: '#4a8aff',
+    shape: 'j50'
+  }
+];
+
+// ===== GAME STATE =====
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+
+function resizeCanvas() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const game = {
+  state: 'menu', // menu, playing, paused, gameover
+  player: null,
+  bullets: [],
+  enemies: [],
+  particles: [],
+  powerups: [],
+  stars: [],
+  explosions: [],
+  score: 0,
+  kills: 0,
+  wave: 1,
+  waveEnemiesLeft: 0,
+  waveSpawnTimer: 0,
+  spawnInterval: 1500,
+  lastTime: 0,
+  selectedJet: null,
+  touch: null,
+  cameraShake: 0
+};
+
+// ===== STAR BACKGROUND =====
+function initStars() {
+  game.stars = [];
+  for (let i = 0; i < 80; i++) {
+    game.stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: Math.random() * 2 + 0.5,
+      speed: Math.random() * 0.5 + 0.2,
+      alpha: Math.random() * 0.5 + 0.3
+    });
+  }
+}
+initStars();
+
+// ===== JET RENDERING =====
+function drawJet(shape, x, y, size, color, accent, angle = -Math.PI/2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle + Math.PI/2);
+  ctx.scale(size/30, size/30);
+
+  // Body
+  ctx.fillStyle = color;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 0.8;
+
+  // Common fuselage
+  ctx.beginPath();
+  ctx.moveTo(0, -22);          // nose
+  ctx.lineTo(-4, -15);
+  ctx.lineTo(-4, -5);
+  ctx.lineTo(-3, 5);
+  ctx.lineTo(-2, 15);
+  ctx.lineTo(-1, 20);
+  ctx.lineTo(1, 20);
+  ctx.lineTo(2, 15);
+  ctx.lineTo(3, 5);
+  ctx.lineTo(4, -5);
+  ctx.lineTo(4, -15);
+  ctx.closePath();
+  ctx.fill();
+
+  // Wings
+  if (shape === 'f22') {
+    // F-22: diamond wings
+    ctx.beginPath();
+    ctx.moveTo(-15, -2);
+    ctx.lineTo(-22, 8);
+    ctx.lineTo(-8, 5);
+    ctx.lineTo(-6, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(15, -2);
+    ctx.lineTo(22, 8);
+    ctx.lineTo(8, 5);
+    ctx.lineTo(6, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Tail fins
+    ctx.beginPath();
+    ctx.moveTo(-3, 10);
+    ctx.lineTo(-8, 18);
+    ctx.lineTo(-2, 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, 10);
+    ctx.lineTo(8, 18);
+    ctx.lineTo(2, 15);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'su57') {
+    // Su-57: swept wings with canards
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(-20, 5);
+    ctx.lineTo(-12, 8);
+    ctx.lineTo(-4, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -8);
+    ctx.lineTo(20, 5);
+    ctx.lineTo(12, 8);
+    ctx.lineTo(4, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Canards
+    ctx.beginPath();
+    ctx.moveTo(-5, -10);
+    ctx.lineTo(-14, -3);
+    ctx.lineTo(-6, -3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -10);
+    ctx.lineTo(14, -3);
+    ctx.lineTo(6, -3);
+    ctx.closePath();
+    ctx.fill();
+    // Tail
+    ctx.beginPath();
+    ctx.moveTo(-3, 12);
+    ctx.lineTo(-10, 20);
+    ctx.lineTo(0, 16);
+    ctx.lineTo(10, 20);
+    ctx.lineTo(3, 12);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'j20') {
+    // J-20: long swept wings, duck design
+    ctx.beginPath();
+    ctx.moveTo(-7, -5);
+    ctx.lineTo(-22, 10);
+    ctx.lineTo(-10, 10);
+    ctx.lineTo(-5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(7, -5);
+    ctx.lineTo(22, 10);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(5, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Duck wings
+    ctx.beginPath();
+    ctx.moveTo(-4, -12);
+    ctx.lineTo(-12, -6);
+    ctx.lineTo(-5, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -12);
+    ctx.lineTo(12, -6);
+    ctx.lineTo(5, -6);
+    ctx.closePath();
+    ctx.fill();
+    // Tail fins
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(-6, 22);
+    ctx.lineTo(-1, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2, 10);
+    ctx.lineTo(6, 22);
+    ctx.lineTo(1, 18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'typhoon') {
+    // Typhoon: delta wings
+    ctx.beginPath();
+    ctx.moveTo(-5, -10);
+    ctx.lineTo(-18, 12);
+    ctx.lineTo(-8, 8);
+    ctx.lineTo(-3, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -10);
+    ctx.lineTo(18, 12);
+    ctx.lineTo(8, 8);
+    ctx.lineTo(3, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Canards
+    ctx.beginPath();
+    ctx.moveTo(-3, -14);
+    ctx.lineTo(-10, -8);
+    ctx.lineTo(-4, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, -14);
+    ctx.lineTo(10, -8);
+    ctx.lineTo(4, -8);
+    ctx.closePath();
+    ctx.fill();
+    // Tail
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(-5, 20);
+    ctx.lineTo(5, 20);
+    ctx.lineTo(2, 10);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'rafale') {
+    // Rafale: delta with canards
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(-20, 8);
+    ctx.lineTo(-10, 8);
+    ctx.lineTo(-4, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -8);
+    ctx.lineTo(20, 8);
+    ctx.lineTo(10, 8);
+    ctx.lineTo(4, -2);
+    ctx.closePath();
+    ctx.fill();
+    // Small canards
+    ctx.beginPath();
+    ctx.moveTo(-3, -12);
+    ctx.lineTo(-8, -7);
+    ctx.lineTo(-3, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, -12);
+    ctx.lineTo(8, -7);
+    ctx.lineTo(3, -7);
+    ctx.closePath();
+    ctx.fill();
+    // Tail
+    ctx.beginPath();
+    ctx.moveTo(-1, 8);
+    ctx.lineTo(-4, 18);
+    ctx.lineTo(4, 18);
+    ctx.lineTo(1, 8);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'f35') {
+    // F-35: trapezoidal wings
+    ctx.beginPath();
+    ctx.moveTo(-5, -6);
+    ctx.lineTo(-18, 6);
+    ctx.lineTo(-14, 10);
+    ctx.lineTo(-3, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -6);
+    ctx.lineTo(18, 6);
+    ctx.lineTo(14, 10);
+    ctx.lineTo(3, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Tail
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(-8, 20);
+    ctx.lineTo(-2, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2, 10);
+    ctx.lineTo(8, 20);
+    ctx.lineTo(2, 18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'j6') {
+    // 歼-6: Early swept wings, low tail (MiG-19 style)
+    ctx.beginPath();
+    ctx.moveTo(-5, -5);
+    ctx.lineTo(-18, 8);
+    ctx.lineTo(-10, 6);
+    ctx.lineTo(-4, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -5);
+    ctx.lineTo(18, 8);
+    ctx.lineTo(10, 6);
+    ctx.lineTo(4, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Low horizontal tail
+    ctx.beginPath();
+    ctx.moveTo(-6, 14);
+    ctx.lineTo(-2, 16);
+    ctx.lineTo(2, 16);
+    ctx.lineTo(6, 14);
+    ctx.closePath();
+    ctx.fill();
+    // Vertical fin
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(-5, 18);
+    ctx.lineTo(5, 18);
+    ctx.lineTo(2, 10);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'j7') {
+    // 歼-7: Delta wings, no horizontal stab (MiG-21 style)
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.lineTo(-20, 10);
+    ctx.lineTo(-8, 6);
+    ctx.lineTo(-3, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -8);
+    ctx.lineTo(20, 10);
+    ctx.lineTo(8, 6);
+    ctx.lineTo(3, -2);
+    ctx.closePath();
+    ctx.fill();
+    // Single vertical fin
+    ctx.beginPath();
+    ctx.moveTo(-1, 8);
+    ctx.lineTo(-4, 20);
+    ctx.lineTo(4, 20);
+    ctx.lineTo(1, 8);
+    ctx.closePath();
+    ctx.fill();
+    // Wingtip missiles
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(-18, 5);
+    ctx.lineTo(-22, 8);
+    ctx.lineTo(-20, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(18, 5);
+    ctx.lineTo(22, 8);
+    ctx.lineTo(20, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = color;
+  } else if (shape === 'j8') {
+    // 歼-8: Long fuselage delta, side intakes
+    ctx.beginPath();
+    ctx.moveTo(-5, -8);
+    ctx.lineTo(-22, 6);
+    ctx.lineTo(-12, 8);
+    ctx.lineTo(-4, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -8);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(12, 8);
+    ctx.lineTo(4, -2);
+    ctx.closePath();
+    ctx.fill();
+    // Side intakes
+    ctx.fillStyle = '#3a3a3a';
+    ctx.beginPath();
+    ctx.moveTo(-5, -6);
+    ctx.lineTo(-7, -2);
+    ctx.lineTo(-5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -6);
+    ctx.lineTo(7, -2);
+    ctx.lineTo(5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = color;
+    // Tall vertical fin
+    ctx.beginPath();
+    ctx.moveTo(-2, 6);
+    ctx.lineTo(-6, 22);
+    ctx.lineTo(6, 22);
+    ctx.lineTo(2, 6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'j10') {
+    // 歼-10: Canards + delta (Rafale-style)
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(-22, 8);
+    ctx.lineTo(-10, 8);
+    ctx.lineTo(-4, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -8);
+    ctx.lineTo(22, 8);
+    ctx.lineTo(10, 8);
+    ctx.lineTo(4, -2);
+    ctx.closePath();
+    ctx.fill();
+    // Canards
+    ctx.beginPath();
+    ctx.moveTo(-3, -14);
+    ctx.lineTo(-10, -7);
+    ctx.lineTo(-4, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, -14);
+    ctx.lineTo(10, -7);
+    ctx.lineTo(4, -7);
+    ctx.closePath();
+    ctx.fill();
+    // Twin tail fins
+    ctx.beginPath();
+    ctx.moveTo(-2, 8);
+    ctx.lineTo(-5, 20);
+    ctx.lineTo(-1, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2, 8);
+    ctx.lineTo(5, 20);
+    ctx.lineTo(1, 16);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === 'j15') {
+    // 歼-15: Swept carrier-based (Su-33 style)
+    ctx.beginPath();
+    ctx.moveTo(-7, -5);
+    ctx.lineTo(-24, 8);
+    ctx.lineTo(-14, 10);
+    ctx.lineTo(-5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(7, -5);
+    ctx.lineTo(24, 8);
+    ctx.lineTo(14, 10);
+    ctx.lineTo(5, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Canards
+    ctx.beginPath();
+    ctx.moveTo(-4, -12);
+    ctx.lineTo(-12, -5);
+    ctx.lineTo(-5, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -12);
+    ctx.lineTo(12, -5);
+    ctx.lineTo(5, -5);
+    ctx.closePath();
+    ctx.fill();
+    // Twin tail
+    ctx.beginPath();
+    ctx.moveTo(-3, 10);
+    ctx.lineTo(-8, 20);
+    ctx.lineTo(-2, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, 10);
+    ctx.lineTo(8, 20);
+    ctx.lineTo(2, 16);
+    ctx.closePath();
+    ctx.fill();
+    // Wingtip pods
+    ctx.fillStyle = accent;
+    ctx.fillRect(-24, 6, 3, 6);
+    ctx.fillRect(21, 6, 3, 6);
+    ctx.fillStyle = color;
+  } else if (shape === 'j16') {
+    // 歼-16: Advanced swept with canards (Su-30 style)
+    ctx.beginPath();
+    ctx.moveTo(-6, -6);
+    ctx.lineTo(-22, 8);
+    ctx.lineTo(-12, 10);
+    ctx.lineTo(-4, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -6);
+    ctx.lineTo(22, 8);
+    ctx.lineTo(12, 10);
+    ctx.lineTo(4, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Small canards
+    ctx.beginPath();
+    ctx.moveTo(-3, -11);
+    ctx.lineTo(-10, -5);
+    ctx.lineTo(-4, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, -11);
+    ctx.lineTo(10, -5);
+    ctx.lineTo(4, -5);
+    ctx.closePath();
+    ctx.fill();
+    // Twin tail fins
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.lineTo(-7, 22);
+    ctx.lineTo(-1, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2, 10);
+    ctx.lineTo(7, 22);
+    ctx.lineTo(1, 18);
+    ctx.closePath();
+    ctx.fill();
+    // Weapons
+    ctx.fillStyle = accent;
+    ctx.fillRect(-18, 3, 4, 2);
+    ctx.fillRect(14, 3, 4, 2);
+    ctx.fillStyle = color;
+  } else if (shape === 'f2') {
+    // F-2: Mitsubishi F-2, F-16 derivative with larger wings
+    ctx.beginPath();
+    ctx.moveTo(-5, -6);
+    ctx.lineTo(-20, 6);
+    ctx.lineTo(-16, 10);
+    ctx.lineTo(-3, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -6);
+    ctx.lineTo(20, 6);
+    ctx.lineTo(16, 10);
+    ctx.lineTo(3, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Enlarged horizontal tail
+    ctx.beginPath();
+    ctx.moveTo(-6, 14);
+    ctx.lineTo(-10, 18);
+    ctx.lineTo(10, 18);
+    ctx.lineTo(6, 14);
+    ctx.closePath();
+    ctx.fill();
+    // Single vertical fin
+    ctx.beginPath();
+    ctx.moveTo(-2, 8);
+    ctx.lineTo(-5, 20);
+    ctx.lineTo(5, 20);
+    ctx.lineTo(2, 8);
+    ctx.closePath();
+    ctx.fill();
+    // Wingtip missile
+    ctx.fillStyle = accent;
+    ctx.fillRect(-22, 4, 4, 3);
+    ctx.fillRect(18, 4, 4, 3);
+    ctx.fillStyle = color;
+  } else if (shape === 'x2') {
+    // X-2 Shinshin (心神): Stealth prototype
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.lineTo(-18, 6);
+    ctx.lineTo(-14, 10);
+    ctx.lineTo(-3, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -8);
+    ctx.lineTo(18, 6);
+    ctx.lineTo(14, 10);
+    ctx.lineTo(3, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Twin vertical fins (stealth)
+    ctx.beginPath();
+    ctx.moveTo(-3, 6);
+    ctx.lineTo(-6, 18);
+    ctx.lineTo(-2, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, 6);
+    ctx.lineTo(6, 18);
+    ctx.lineTo(2, 16);
+    ctx.closePath();
+    ctx.fill();
+    // Stealth coating highlight
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 0.5;
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -4);
+    ctx.lineTo(-16, 8);
+    ctx.moveTo(4, -4);
+    ctx.lineTo(16, 8);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  } else if (shape === 'j35') {
+    // 歼-35: 5th gen multi-role, stealth
+    ctx.beginPath();
+    ctx.moveTo(-5, -6);
+    ctx.lineTo(-22, 6);
+    ctx.lineTo(-18, 12);
+    ctx.lineTo(-4, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -6);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(18, 12);
+    ctx.lineTo(4, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Twin vertical tails
+    ctx.beginPath();
+    ctx.moveTo(-3, 8);
+    ctx.lineTo(-7, 20);
+    ctx.lineTo(-1, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, 8);
+    ctx.lineTo(7, 20);
+    ctx.lineTo(1, 16);
+    ctx.closePath();
+    ctx.fill();
+    // Internal weapons bay hint
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.3;
+    ctx.fillRect(-3, -4, 6, 4);
+    ctx.globalAlpha = 1;
+    // Wingtip stealth pods
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(-22, 6);
+    ctx.lineTo(-25, 10);
+    ctx.lineTo(-22, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(22, 6);
+    ctx.lineTo(25, 10);
+    ctx.lineTo(22, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = color;
+  } else if (shape === 'j36') {
+    // 歼-36: Advanced 5th/6th gen, delta canard
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(-24, 4);
+    ctx.lineTo(-20, 12);
+    ctx.lineTo(-4, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6, -8);
+    ctx.lineTo(24, 4);
+    ctx.lineTo(20, 12);
+    ctx.lineTo(4, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Canards
+    ctx.beginPath();
+    ctx.moveTo(-4, -14);
+    ctx.lineTo(-12, -6);
+    ctx.lineTo(-5, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -14);
+    ctx.lineTo(12, -6);
+    ctx.lineTo(5, -6);
+    ctx.closePath();
+    ctx.fill();
+    // Twin tails
+    ctx.beginPath();
+    ctx.moveTo(-3, 8);
+    ctx.lineTo(-8, 22);
+    ctx.lineTo(-1, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(3, 8);
+    ctx.lineTo(8, 22);
+    ctx.lineTo(1, 18);
+    ctx.closePath();
+    ctx.fill();
+    // Stealth features
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(-4, -6, 8, 6);
+    ctx.globalAlpha = 1;
+    // Weapons
+    ctx.fillStyle = accent;
+    ctx.fillRect(-20, 2, 5, 2);
+    ctx.fillRect(15, 2, 5, 2);
+    ctx.fillStyle = color;
+  } else if (shape === 'j50') {
+    // 歼-50: Next-gen futuristic, diamond wing
+    ctx.beginPath();
+    ctx.moveTo(-4, -10);
+    ctx.lineTo(-26, 0);
+    ctx.lineTo(-20, 14);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -10);
+    ctx.lineTo(26, 0);
+    ctx.lineTo(20, 14);
+    ctx.lineTo(4, 4);
+    ctx.closePath();
+    ctx.fill();
+    // V-tails (merged)
+    ctx.beginPath();
+    ctx.moveTo(-2, 6);
+    ctx.lineTo(-8, 20);
+    ctx.lineTo(-4, 20);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2, 6);
+    ctx.lineTo(8, 20);
+    ctx.lineTo(4, 20);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    ctx.fill();
+    // Futuristic glow accents
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = '#4a8aff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(0, 14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-3, -8);
+    ctx.lineTo(-22, 8);
+    ctx.moveTo(3, -8);
+    ctx.lineTo(22, 8);
+    ctx.stroke();
+    ctx.restore();
+    // Advanced cockpit
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.ellipse(0, -10, 3, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wingtip details
+    ctx.fillStyle = '#4a8aff';
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(-25, 4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(25, 4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Cockpit
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 2.5, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Exhaust glow
+  ctx.fillStyle = accent;
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(-3, 18);
+  ctx.lineTo(-1, 22 + Math.random() * 4);
+  ctx.lineTo(1, 22 + Math.random() * 4);
+  ctx.lineTo(3, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Outline
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 0.4;
+  ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(0, 20);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+// ===== ENEMY JET =====
+function drawEnemy(shape, x, y, size, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(size/25, size/25);
+
+  // Enemy body (red/dark)
+  ctx.fillStyle = '#8a2a2a';
+  ctx.strokeStyle = '#ff6b6b';
+  ctx.lineWidth = 0.5;
+
+  // Fuselage
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.lineTo(-3, -5);
+  ctx.lineTo(-3, 8);
+  ctx.lineTo(-1, 15);
+  ctx.lineTo(1, 15);
+  ctx.lineTo(3, 8);
+  ctx.lineTo(3, -5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Wings
+  ctx.beginPath();
+  ctx.moveTo(-3, 0);
+  ctx.lineTo(-16, 10);
+  ctx.lineTo(-6, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(3, 0);
+  ctx.lineTo(16, 10);
+  ctx.lineTo(6, 8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tail
+  ctx.beginPath();
+  ctx.moveTo(-1, 12);
+  ctx.lineTo(-4, 18);
+  ctx.lineTo(4, 18);
+  ctx.lineTo(1, 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cockpit glow
+  ctx.fillStyle = '#ff886b';
+  ctx.beginPath();
+  ctx.ellipse(0, -5, 2, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ===== PARTICLE SYSTEM =====
+class Particle {
+  constructor(x, y, vx, vy, life, color, size) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.life = life;
+    this.maxLife = life;
+    this.color = color;
+    this.size = size;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy += 0.1 * dt; // gravity
+    this.life -= dt;
+  }
+  draw() {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * alpha, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function createExplosion(x, y, size = 1) {
+  const colors = ['#ff6b3a', '#ffd96b', '#ffffff', '#ff3a3a'];
+  for (let i = 0; i < 30 * size; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = (Math.random() * 4 + 1) * size;
+    game.particles.push(new Particle(
+      x, y,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      Math.random() * 30 + 20,
+      colors[Math.floor(Math.random() * colors.length)],
+      Math.random() * 4 + 2
+    ));
+  }
+  // Shockwave
+  game.explosions.push({ x, y, radius: 0, maxRadius: 40 * size, life: 30 });
+  game.cameraShake = 8 * size;
+}
+
+function createMuzzleFlash(x, y, angle) {
+  for (let i = 0; i < 3; i++) {
+    game.particles.push(new Particle(
+      x, y,
+      Math.cos(angle) * (Math.random() * 2 + 3),
+      Math.sin(angle) * (Math.random() * 2 + 3),
+      Math.random() * 5 + 5,
+      '#ffd96b',
+      Math.random() * 3 + 2
+    ));
+  }
+}
+
+// ===== BULLETS =====
+class Bullet {
+  constructor(x, y, vx, vy, damage, color, isPlayer) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.damage = damage;
+    this.color = color;
+    this.isPlayer = isPlayer;
+    this.life = 120;
+    this.size = isPlayer ? 4 : 5;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= dt;
+  }
+  draw() {
+    // Glow
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // Core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    // Trail
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = this.size * 1.2;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y);
+    ctx.lineTo(this.x - this.vx * 0.3, this.y - this.vy * 0.3);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ===== PLAYER =====
+function createPlayer(jetData) {
+  return {
+    x: W / 2,
+    y: H - 120,
+    size: 40,
+    angle: -Math.PI / 2,
+    hp: jetData.hp,
+    maxHp: jetData.hp,
+    fireCooldown: 0,
+    jet: jetData,
+    invincible: 60, // frames
+    thrust: 0
+  };
+}
+
+// ===== ENEMY =====
+function spawnEnemy(type, x, y) {
+  const configs = {
+    scout: { hp: 30, speed: 1.5, size: 25, fireRate: 0.02, score: 10, shape: 'scout' },
+    fighter: { hp: 50, speed: 1.2, size: 32, fireRate: 0.03, score: 20, shape: 'fighter' },
+    heavy: { hp: 100, speed: 0.8, size: 42, fireRate: 0.04, score: 40, shape: 'heavy' },
+    ace: { hp: 150, speed: 1.8, size: 38, fireRate: 0.05, score: 80, shape: 'ace' }
+  };
+  const cfg = configs[type];
+  game.enemies.push({
+    x, y,
+    type,
+    hp: cfg.hp + game.wave * 5,
+    maxHp: cfg.hp + game.wave * 5,
+    speed: cfg.speed,
+    size: cfg.size,
+    fireRate: cfg.fireRate,
+    score: cfg.score,
+    shape: cfg.shape,
+    vx: (Math.random() - 0.5) * 2,
+    vy: cfg.speed,
+    angle: Math.PI / 2,
+    fireCooldown: Math.random() * 60,
+    moveTimer: 0
+  });
+}
+
+// ===== WAVE SYSTEM =====
+function startWave(waveNum) {
+  game.wave = waveNum;
+  const indicator = document.getElementById('waveIndicator');
+  indicator.textContent = `第 ${waveNum} 波`;
+  indicator.classList.remove('show');
+  void indicator.offsetWidth;
+  indicator.classList.add('show');
+
+  const baseEnemies = 3 + waveNum * 2;
+  game.waveEnemiesLeft = baseEnemies;
+  game.waveSpawnTimer = 60;
+  game.spawnInterval = Math.max(400, 1500 - waveNum * 100);
+}
+
+function updateWave(dt) {
+  if (game.waveEnemiesLeft <= 0 && game.enemies.length === 0) {
+    // Wave complete
+    game.waveSpawnTimer = 120;
+    if (game.waveSpawnTimer > 0 && game.enemies.length === 0) {
+      game.waveSpawnTimer -= dt;
+      if (game.waveSpawnTimer <= 0) {
+        startWave(game.wave + 1);
+      }
+    }
+    return;
+  }
+
+  game.waveSpawnTimer -= dt;
+  if (game.waveSpawnTimer <= 0 && game.waveEnemiesLeft > 0) {
+    const types = ['scout'];
+    if (game.wave >= 2) types.push('fighter');
+    if (game.wave >= 4) types.push('heavy');
+    if (game.wave >= 6) types.push('ace');
+
+    const type = types[Math.floor(Math.random() * types.length)];
+    const x = 60 + Math.random() * (W - 120);
+    spawnEnemy(type, x, -40);
+    game.waveEnemiesLeft--;
+    game.waveSpawnTimer = game.spawnInterval + Math.random() * 500;
+  }
+}
+
+// ===== GAME LOGIC =====
+function shootPlayer() {
+  const p = game.player;
+  if (p.fireCooldown > 0) return;
+
+  const rate = 12 - p.jet.fireRate;
+  p.fireCooldown = rate;
+
+  const speed = 10 + p.jet.speed * 0.5;
+  const color = p.jet.accent;
+
+  // Dual shots
+  const spread = 15;
+  game.bullets.push(new Bullet(
+    p.x - spread, p.y - 20,
+    0, -speed,
+    10 + p.jet.fireRate * 0.5,
+    color, true
+  ));
+  game.bullets.push(new Bullet(
+    p.x + spread, p.y - 20,
+    0, -speed,
+    10 + p.jet.fireRate * 0.5,
+    color, true
+  ));
+
+  createMuzzleFlash(p.x - spread, p.y - 30, -Math.PI / 2);
+  createMuzzleFlash(p.x + spread, p.y - 30, -Math.PI / 2);
+}
+
+function shootEnemy(e) {
+  const angle = Math.atan2(game.player.y - e.y, game.player.x - e.x);
+  const speed = 4 + game.wave * 0.3;
+  game.bullets.push(new Bullet(
+    e.x, e.y + 15,
+    Math.cos(angle) * speed,
+    Math.sin(angle) * speed,
+    8, '#ff6b6b', false
+  ));
+}
+
+function updatePlayer(dt) {
+  const p = game.player;
+  if (p.fireCooldown > 0) p.fireCooldown -= dt;
+  if (p.invincible > 0) p.invincible -= dt;
+  if (p.thrust < 1) p.thrust += 0.05 * dt;
+
+  // Auto-fire
+  shootPlayer();
+
+  // Clamp position
+  p.x = Math.max(p.size/2, Math.min(W - p.size/2, p.x));
+  p.y = Math.max(p.size/2, Math.min(H - p.size/2, p.y));
+}
+
+function updateEnemies(dt) {
+  for (let i = game.enemies.length - 1; i >= 0; i--) {
+    const e = game.enemies[i];
+
+    e.moveTimer -= dt;
+    if (e.moveTimer <= 0) {
+      e.vx = (Math.random() - 0.5) * 3;
+      e.moveTimer = 60 + Math.random() * 120;
+    }
+
+    e.x += e.vx * dt * 0.05;
+    e.y += e.vy * dt * 0.05;
+
+    // Keep in bounds horizontally
+    if (e.x < 30 || e.x > W - 30) e.vx *= -1;
+
+    // Fire
+    e.fireCooldown -= dt;
+    if (e.fireCooldown <= 0 && e.y > 0) {
+      if (Math.random() < e.fireRate * 60) {
+        shootEnemy(e);
+      }
+      e.fireCooldown = 60 + Math.random() * 120;
+    }
+
+    // Remove if off screen
+    if (e.y > H + 50) {
+      game.enemies.splice(i, 1);
+      game.waveEnemiesLeft--;
+    }
+  }
+}
+
+function updateBullets(dt) {
+  for (let i = game.bullets.length - 1; i >= 0; i--) {
+    const b = game.bullets[i];
+    b.update(dt);
+    if (b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) {
+      game.bullets.splice(i, 1);
+    }
+  }
+}
+
+function checkCollisions() {
+  // Player bullets vs enemies
+  for (let i = game.bullets.length - 1; i >= 0; i--) {
+    const b = game.bullets[i];
+    if (!b.isPlayer) continue;
+
+    for (let j = game.enemies.length - 1; j >= 0; j--) {
+      const e = game.enemies[j];
+      const dx = b.x - e.x;
+      const dy = b.y - e.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      if (dist < e.size * 0.8) {
+        e.hp -= b.damage;
+        game.bullets.splice(i, 1);
+        createHitParticles(b.x, b.y);
+
+        if (e.hp <= 0) {
+          game.score += e.score;
+          game.kills++;
+          createExplosion(e.x, e.y, e.size / 30);
+          game.enemies.splice(j, 1);
+        }
+        break;
+      }
+    }
+  }
+
+  // Enemy bullets vs player
+  const p = game.player;
+  if (p.invincible <= 0) {
+    for (let i = game.bullets.length - 1; i >= 0; i--) {
+      const b = game.bullets[i];
+      if (b.isPlayer) continue;
+
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      if (dist < p.size * 0.4) {
+        p.hp -= b.damage;
+        game.bullets.splice(i, 1);
+        createHitParticles(b.x, b.y);
+        p.invincible = 30;
+
+        if (p.hp <= 0) {
+          p.hp = 0;
+          createExplosion(p.x, p.y, 1.5);
+          game.state = 'gameover';
+          setTimeout(showGameOver, 1000);
+        }
+      }
+    }
+
+    // Enemies vs player collision
+    for (let j = game.enemies.length - 1; j >= 0; j--) {
+      const e = game.enemies[j];
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      if (dist < (e.size + p.size) * 0.4) {
+        p.hp -= 25;
+        e.hp -= 50;
+        createExplosion(e.x, e.y, 1);
+        game.enemies.splice(j, 1);
+        p.invincible = 45;
+
+        if (p.hp <= 0) {
+          p.hp = 0;
+          createExplosion(p.x, p.y, 1.5);
+          game.state = 'gameover';
+          setTimeout(showGameOver, 1000);
+        }
+      }
+    }
+  }
+}
+
+function createHitParticles(x, y) {
+  for (let i = 0; i < 5; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 3 + 1;
+    game.particles.push(new Particle(
+      x, y,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      15, '#ffd96b', 2
+    ));
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = game.particles.length - 1; i >= 0; i--) {
+    game.particles[i].update(dt);
+    if (game.particles[i].life <= 0) {
+      game.particles.splice(i, 1);
+    }
+  }
+  for (let i = game.explosions.length - 1; i >= 0; i--) {
+    const ex = game.explosions[i];
+    ex.radius += (ex.maxRadius - ex.radius) * 0.2;
+    ex.life -= dt;
+    if (ex.life <= 0) game.explosions.splice(i, 1);
+  }
+}
+
+function drawExplosions() {
+  for (const ex of game.explosions) {
+    const alpha = ex.life / 30;
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.4;
+    ctx.strokeStyle = '#ff6b3a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = alpha * 0.2;
+    ctx.fillStyle = '#ffd96b';
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function updateStars(dt) {
+  for (const s of game.stars) {
+    s.y += s.speed * dt * 0.1;
+    if (s.y > H) { s.y = 0; s.x = Math.random() * W; }
+  }
+}
+
+function drawStars() {
+  for (const s of game.stars) {
+    ctx.globalAlpha = s.alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ===== RENDER =====
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Camera shake
+  ctx.save();
+  if (game.cameraShake > 0) {
+    ctx.translate(
+      (Math.random() - 0.5) * game.cameraShake,
+      (Math.random() - 0.5) * game.cameraShake
+    );
+    game.cameraShake *= 0.9;
+    if (game.cameraShake < 0.5) game.cameraShake = 0;
+  }
+
+  // Stars
+  drawStars();
+
+  if (game.state === 'playing' || game.state === 'paused') {
+    // Enemies
+    for (const e of game.enemies) {
+      drawEnemy(e.shape, e.x, e.y, e.size, Math.PI / 2);
+      // HP bar
+      if (e.hp < e.maxHp) {
+        const barWidth = e.size;
+        const barX = e.x - barWidth/2;
+        const barY = e.y - e.size * 0.8;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(barX, barY, barWidth, 4);
+        ctx.fillStyle = '#ff6b6b';
+        ctx.fillRect(barX, barY, barWidth * (e.hp / e.maxHp), 4);
+      }
+    }
+
+    // Bullets
+    for (const b of game.bullets) {
+      b.draw();
+    }
+
+    // Particles
+    for (const p of game.particles) {
+      p.draw();
+    }
+
+    // Explosions
+    drawExplosions();
+
+    // Player
+    const p = game.player;
+    if (p && p.hp > 0) {
+      // Invincibility flash
+      if (p.invincible > 0 && Math.floor(p.invincible / 4) % 2 === 0) {
+        ctx.globalAlpha = 0.4;
+      }
+      drawJet(p.jet.shape, p.x, p.y, p.size, p.jet.color, p.jet.accent);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  ctx.restore();
+}
+
+// ===== GAME LOOP =====
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - game.lastTime) / 16.67, 3); // normalize to 60fps
+  game.lastTime = timestamp;
+
+  if (game.state === 'playing') {
+    updateStars(dt);
+    updatePlayer(dt);
+    updateEnemies(dt);
+    updateBullets(dt);
+    updateParticles(dt);
+    updateWave(dt);
+    checkCollisions();
+    updateHUD();
+  } else {
+    updateStars(dt * 0.5);
+    updateParticles(dt);
+  }
+
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+// ===== HUD =====
+function updateHUD() {
+  document.getElementById('scoreVal').textContent = game.score;
+  document.getElementById('waveVal').textContent = game.wave;
+  const hpFill = document.getElementById('hpFill');
+  const hpPct = (game.player.hp / game.player.maxHp) * 100;
+  hpFill.style.width = hpPct + '%';
+  if (hpPct < 30) hpFill.classList.add('low');
+  else hpFill.classList.remove('low');
+}
+
+// ===== UI FLOW =====
+function showMenu() {
+  game.state = 'menu';
+  document.getElementById('menu').classList.remove('hidden');
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('pauseMenu').style.display = 'none';
+  document.getElementById('gameOver').style.display = 'none';
+}
+
+function startGame() {
+  game.score = 0;
+  game.kills = 0;
+  game.wave = 1;
+  game.bullets = [];
+  game.enemies = [];
+  game.particles = [];
+  game.explosions = [];
+  game.waveEnemiesLeft = 0;
+
+  const jet = game.selectedJet || JETS[0];
+  game.player = createPlayer(jet);
+
+  game.state = 'playing';
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('gameOver').style.display = 'none';
+
+  startWave(1);
+}
+
+function showGameOver() {
+  document.getElementById('finalScore').textContent = game.score;
+  document.getElementById('finalWave').textContent = game.wave;
+  document.getElementById('finalKills').textContent = game.kills;
+  document.getElementById('gameOver').style.display = 'flex';
+}
+
+function pauseGame() {
+  if (game.state !== 'playing') return;
+  game.state = 'paused';
+  document.getElementById('pauseMenu').style.display = 'flex';
+  document.getElementById('pauseScore').textContent = game.score;
+}
+
+function resumeGame() {
+  if (game.state !== 'paused') return;
+  game.state = 'playing';
+  document.getElementById('pauseMenu').style.display = 'none';
+}
+
+// ===== JET SELECTOR UI =====
+function buildJetGrid() {
+  const grid = document.getElementById('jetGrid');
+  grid.innerHTML = '';
+
+  JETS.forEach((jet, idx) => {
+    const card = document.createElement('div');
+    card.className = 'jet-card' + (idx === 0 ? ' active' : '');
+    if (idx === 0) game.selectedJet = jet;
+
+    // SVG icon
+    const svg = document.createElement('div');
+    svg.className = 'jet-icon';
+    svg.innerHTML = jetSVG(jet);
+
+    const name = document.createElement('div');
+    name.className = 'jet-name';
+    name.textContent = jet.name;
+
+    const country = document.createElement('div');
+    country.className = 'jet-country';
+    country.textContent = jet.country;
+
+    const stats = document.createElement('div');
+    stats.className = 'jet-stats';
+    stats.innerHTML = `
+      <div class="stat-bar"><div class="stat-fill speed" style="width:${jet.speed*10}%"></div></div>
+      <div class="stat-bar"><div class="stat-fill fire" style="width:${jet.fireRate*10}%"></div></div>
+      <div class="stat-bar"><div class="stat-fill hp" style="width:${jet.hp/1.2}%"></div></div>
+    `;
+
+    card.appendChild(svg);
+    card.appendChild(name);
+    card.appendChild(country);
+    card.appendChild(stats);
+
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.jet-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      game.selectedJet = jet;
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+function jetSVG(jet) {
+  // Simple SVG representation
+  return `
+    <svg viewBox="-30 -30 60 60" width="50" height="50">
+      <defs>
+        <linearGradient id="g-${jet.id}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${jet.accent}"/>
+          <stop offset="100%" stop-color="${jet.color}"/>
+        </linearGradient>
+      </defs>
+      <g transform="rotate(180)">
+        <polygon points="0,-22 -4,-10 -4,10 -2,18 2,18 4,10 4,-10" fill="url(#g-${jet.id})" stroke="${jet.accent}" stroke-width="0.5"/>
+        <polygon points="-4,-2 -18,8 -6,8 -2,0" fill="${jet.color}" stroke="${jet.accent}" stroke-width="0.3"/>
+        <polygon points="4,-2 18,8 6,8 2,0" fill="${jet.color}" stroke="${jet.accent}" stroke-width="0.3"/>
+        <polygon points="-2,8 -5,18 5,18 2,8" fill="${jet.color}"/>
+        <ellipse cx="0" cy="-5" rx="2" ry="3" fill="${jet.accent}" opacity="0.8"/>
+      </g>
+    </svg>
+  `;
+}
+
+// ===== INPUT =====
+function setupInput() {
+  const canvas = document.getElementById('game');
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (game.state !== 'playing') return;
+    e.preventDefault();
+    const touch = e.touches[0];
+    game.touch = { startX: touch.clientX, startY: touch.clientY, lastX: touch.clientX, lastY: touch.clientY };
+    movePlayerTo(touch.clientX, touch.clientY);
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (game.state !== 'playing' || !game.touch) return;
+    e.preventDefault();
+    const touch = e.touches[0];
+    game.touch.lastX = touch.clientX;
+    game.touch.lastY = touch.clientY;
+    movePlayerTo(touch.clientX, touch.clientY);
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', (e) => {
+    game.touch = null;
+  });
+
+  // Mouse support for desktop
+  canvas.addEventListener('mousedown', (e) => {
+    if (game.state !== 'playing') return;
+    game.touch = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY };
+    movePlayerTo(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (game.state !== 'playing' || !game.touch) return;
+    movePlayerTo(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('mouseup', () => { game.touch = null; });
+
+  canvas.addEventListener('mouseleave', () => { game.touch = null; });
+}
+
+function movePlayerTo(x, y) {
+  if (!game.player) return;
+  // Smooth follow
+  const dx = x - game.player.x;
+  const dy = y - game.player.y;
+  game.player.x += dx * 0.25;
+  game.player.y += dy * 0.25;
+}
+
+// ===== BUTTONS =====
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+document.getElementById('pauseBtn').addEventListener('click', pauseGame);
+document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+document.getElementById('quitBtn').addEventListener('click', showMenu);
+
+// Prevent context menu
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// Prevent page scroll on touch
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// ===== INIT =====
+buildJetGrid();
+setupInput();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
